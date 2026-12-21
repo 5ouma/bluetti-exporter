@@ -1,0 +1,26 @@
+name: 🏷️ Label Past Pull Requests
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  label-past-pr:
+    name: 🏷️ Label Past Pull Requests
+    permissions:
+      pull-requests: write # Needed to add a label to the pull request.
+    if: ${{ github.event.pull_request.user.login == 'renovate[bot]' && github.event.pull_request.merged }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+
+    steps:
+      - name: 🏷️ Add label to past Pull Requests
+        uses: 5ouma/utils/label-past-pr@81ee1d3bf9b614b97e1c36284e0d6f20a618f42f # v0.14.0
+        with:
+          label: 🕰️ Past Dependencies

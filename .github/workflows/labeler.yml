@@ -1,0 +1,24 @@
+name: 🏷️ Labeler
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  labeler:
+    name: 🏷️ Labeler
+    permissions:
+      pull-requests: write # Needed to apply configured pull request labels.
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+
+    steps:
+      - name: 🏷️ Add labels to PR
+        uses: fuxingloh/multi-labeler@bcd50af464202999e57f556b4aefcf05a34abf85 # v5.0.0
+        with:
+          config-repo: 5ouma/utils
