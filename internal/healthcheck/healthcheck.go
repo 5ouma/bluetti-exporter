@@ -17,7 +17,7 @@ func EndpointForPort(port string) (string, error) {
 	if err := config.ValidatePort(portNumber); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d/readyz", portNumber), nil
+	return fmt.Sprintf("http://127.0.0.1:%d/healthz", portNumber), nil
 }
 
 func Check(client *http.Client, endpoint string) error {
