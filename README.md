@@ -41,6 +41,8 @@ services:
     environment:
       BLUETTI_APP_KEY: $BLUETTI_APP_KEY
       BLUETTI_APP_SECRET: $BLUETTI_APP_SECRET
+      # PORT: 9198
+      # POLL_INTERVAL: 1m
 ```
 
 <br /><br />
