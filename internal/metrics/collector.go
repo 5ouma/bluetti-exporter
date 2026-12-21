@@ -1,0 +1,115 @@
+package metrics
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/5ouma/bluetti-exporter/internal/bluetti"
+)
+
+type Source interface {
+	ListDevices(context.Context) ([]bluetti.Device, error)
+	ReportedData(context.Context, string, time.Time, time.Time) ([]bluetti.ReportedData, error)
+}
+
+type Collector struct {
+	source            Source
+	pollInterval      time.Duration
+	timeout           time.Duration
+	logger            *slog.Logger
+	mu                sync.RWMutex
+	devices           map[string]deviceState
+	lastSuccess       time.Time
+	lastScrapeSuccess bool
+	lastScrapeReports int
+	lastScrapeValues  int
+}
+
+type deviceState struct {
+	device bluetti.Device
+	values map[string]float64
+}
+
+func NewCollector(source Source, pollInterval, timeout time.Duration, logger *slog.Logger) *Collector {
+	return &Collector{source: source, pollInterval: pollInterval, timeout: timeout, logger: logger, devices: make(map[string]deviceState)}
+}
+
+func (c *Collector) Run(ctx context.Context) {
+	c.refresh(ctx)
+	poll := time.NewTicker(c.pollInterval)
+	defer poll.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-poll.C:
+			c.refresh(ctx)
+		}
+	}
+}
+
+func (c *Collector) discover(ctx context.Context) error {
+	requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	devices, err := c.source.ListDevices(requestCtx)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	discovered := make(map[string]deviceState, len(devices))
+	for _, device := range devices {
+		state := c.devices[device.SN]
+		state.device = device
+		if state.values == nil {
+			state.values = make(map[string]float64)
+		}
+		discovered[device.SN] = state
+	}
+	c.devices = discovered
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *Collector) refresh(ctx context.Context) {
+	hadError := false
+	reportCount := 0
+	valueCount := 0
+	if err := c.discover(ctx); err != nil {
+		hadError = true
+		c.logger.Error("discover Bluetti devices", "error", err)
+	}
+	c.mu.RLock()
+	serials := make([]string, 0, len(c.devices))
+	for serial := range c.devices {
+		serials = append(serials, serial)
+	}
+	c.mu.RUnlock()
+	for _, serial := range serials {
+		requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
+		data, err := c.source.ReportedData(requestCtx, serial, time.Now().Add(-5*time.Minute), time.Now())
+		cancel()
+		if err != nil {
+			hadError = true
+			c.logger.Error("collect Bluetti device", "serial_number", serial, "error", err)
+			continue
+		}
+		reportCount += len(data)
+		valueCount += c.update(serial, data)
+	}
+	c.mu.Lock()
+	c.lastScrapeSuccess = !hadError
+	c.lastScrapeReports = reportCount
+	c.lastScrapeValues = valueCount
+	if !hadError {
+		c.lastSuccess = time.Now()
+	}
+	c.mu.Unlock()
+}
+
+func (c *Collector) LastSuccess() time.Time {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.lastSuccess
+}
