@@ -26,8 +26,8 @@ func TestEndpointForPort(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{port: "9198", want: "http://127.0.0.1:9198/readyz"},
-		{port: "9999", want: "http://127.0.0.1:9999/readyz"},
+		{port: "9198", want: "http://127.0.0.1:9198/healthz"},
+		{port: "9999", want: "http://127.0.0.1:9999/healthz"},
 		{port: "invalid", wantErr: true},
 		{port: "65536", wantErr: true},
 	} {
@@ -79,7 +79,7 @@ func TestCheck(t *testing.T) {
 					}
 					return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
 				})}
-				err := Check(client, "http://example.com/readyz")
+				err := Check(client, "http://example.com/healthz")
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("Check() error = %v, want %q", err, tt.wantErr)
 				}

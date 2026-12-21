@@ -20,7 +20,7 @@ import (
 
 const (
 	bluettiBaseURL   = "https://open.bluetti.com"
-	healthcheckURL   = "http://127.0.0.1:9198/readyz"
+	healthcheckURL   = "http://127.0.0.1:9198/healthz"
 	requestTimeout   = 15 * time.Second
 	shutdownTimeout  = 10 * time.Second
 	healthcheckLimit = 2 * time.Second
