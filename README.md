@@ -37,7 +37,7 @@ Prepare `compose.yml` file like below and run `docker compose up -d`:
 ```yml
 services:
   bluetti-exporter:
-    image: ghcr.io/5ouma/bluetti-exporter:v0.1.0
+    image: ghcr.io/5ouma/bluetti-exporter:v0.1.1
     environment:
       BLUETTI_APP_KEY: $BLUETTI_APP_KEY
       BLUETTI_APP_SECRET: $BLUETTI_APP_SECRET
