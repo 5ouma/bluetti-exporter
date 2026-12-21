@@ -1,0 +1,52 @@
+name: 🧰 Bug Report
+description: Something doesn't work
+labels: [🧰 Bug]
+body:
+  - type: textarea
+    id: bug-description
+    attributes:
+      label: ✏️ Describe the Bug
+      description: A clear and concise description
+      placeholder: |
+        - I can't get device status
+        - bluetti-exporter panics and crashes
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: 🏭 How to Reproduce the Bug
+      description: Steps to reproduce the behavior
+      placeholder: |
+        Run the image with this environment variables
+    validations:
+      required: true
+
+  - type: input
+    id: bluetti-exporter-version
+    attributes:
+      label: 🔋 BLUETTI Exporter version
+      description: Paste a BLUETTI Exporter version
+      placeholder: v0.0.0
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: ✔︎ Confirm these checks
+      description: Make sure you reviewed below
+      options:
+        - label: I searched the GitHub [Issues](https://github.com/5ouma/bluetti-exporter/issues) or [Discussions](https://github.com/5ouma/bluetti-exporter/discussions).
+          required: true
+        - label: I tried with the latest version.
+          required: false
+        - label: I agree to follow the [Code of Conduct](https://github.com/5ouma/bluetti-exporter/blob/main/.github/CODE_OF_CONDUCT.md).
+          required: true
+
+  - type: textarea
+    id: additional-info
+    attributes:
+      label: 🗒️ Additional Information
+      description: Anything else you want to add

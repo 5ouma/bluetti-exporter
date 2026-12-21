@@ -1,0 +1,27 @@
+name: 🛡️ Merge Gatekeeper
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gatekeeper:
+    name: 🛡️ Merge Gatekeeper
+    permissions:
+      checks: read # Needed to inspect required check runs.
+      statuses: read # Needed to inspect commit status contexts.
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+
+    steps:
+      - name: 🛡️ Run Merge Gatekeeper
+        uses: upsidr/merge-gatekeeper@b4c7f4e9c642b0f8430923df38afdcb6f34a90f4 # v2.1.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          self: 🛡️ Merge Gatekeeper
+          ignored: CodeRabbit
