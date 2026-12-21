@@ -21,6 +21,6 @@ jobs:
 
     steps:
       - name: 🏷️ Add label to past Pull Requests
-        uses: 5ouma/utils/label-past-pr@81ee1d3bf9b614b97e1c36284e0d6f20a618f42f # v0.14.0
+        uses: 5ouma/utils/label-past-pr@v0.14.0
         with:
           label: 🕰️ Past Dependencies

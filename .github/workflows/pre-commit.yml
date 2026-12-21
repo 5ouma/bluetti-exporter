@@ -1,0 +1,27 @@
+name: 🚸 pre-commit
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pre-commit:
+    name: 🚸 pre-commit
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    steps:
+      - name: 🚸 Run pre-commit
+        uses: 5ouma/utils/pre-commit@v0.14.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
