@@ -20,6 +20,27 @@ type healthErrorBody struct {
 	readErr  bool
 }
 
+func TestEndpointForPort(t *testing.T) {
+	for _, tt := range []struct {
+		port    string
+		want    string
+		wantErr bool
+	}{
+		{port: "9198", want: "http://127.0.0.1:9198/readyz"},
+		{port: "9999", want: "http://127.0.0.1:9999/readyz"},
+		{port: "invalid", wantErr: true},
+		{port: "65536", wantErr: true},
+	} {
+		got, err := EndpointForPort(tt.port)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("EndpointForPort(%q) error = %v, wantErr %t", tt.port, err, tt.wantErr)
+		}
+		if !tt.wantErr && got != tt.want {
+			t.Errorf("EndpointForPort(%q) = %q, want %q", tt.port, got, tt.want)
+		}
+	}
+}
+
 func (b *healthErrorBody) Read([]byte) (int, error) {
 	if b.readErr {
 		return 0, errors.New("read failed")

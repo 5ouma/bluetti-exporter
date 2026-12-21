@@ -4,7 +4,21 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+
+	"github.com/5ouma/bluetti-exporter/internal/config"
 )
+
+func EndpointForPort(port string) (string, error) {
+	portNumber, err := strconv.Atoi(port)
+	if err != nil {
+		return "", fmt.Errorf("invalid port %q", port)
+	}
+	if err := config.ValidatePort(portNumber); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d/readyz", portNumber), nil
+}
 
 func Check(client *http.Client, endpoint string) error {
 	response, err := client.Get(endpoint)

@@ -4,10 +4,12 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strconv"
 	"testing"
 	"time"
 
@@ -59,7 +61,8 @@ func TestRunWithHealthcheck(t *testing.T) {
 				w.WriteHeader(tt.status)
 			}))
 			defer server.Close()
-			if got := run([]string{"bluetti-exporter", "healthcheck"}, server.URL); got != tt.want {
+			t.Setenv("PORT", strconv.Itoa(server.Listener.Addr().(*net.TCPAddr).Port))
+			if got := run([]string{"bluetti-exporter", "healthcheck"}, healthcheckURL); got != tt.want {
 				t.Fatalf("run() = %d, want %d", got, tt.want)
 			}
 		})
@@ -74,7 +77,7 @@ func TestRunReturnsConfigurationError(t *testing.T) {
 	}
 	t.Setenv("BLUETTI_APP_KEY", "")
 	t.Setenv("BLUETTI_APP_SECRET", "")
-	if got := run([]string{"bluetti-exporter"}, ""); got != 2 {
+	if got := run([]string{"bluetti-exporter"}, healthcheckURL); got != 2 {
 		t.Fatalf("run() = %d, want 2", got)
 	}
 
@@ -86,10 +89,10 @@ func TestRunReturnsConfigurationError(t *testing.T) {
 
 	t.Setenv("BLUETTI_APP_KEY", "key")
 	t.Setenv("BLUETTI_APP_SECRET", "secret")
-	t.Setenv("LISTEN_ADDRESS", "not-a-listen-address")
+	t.Setenv("PORT", "99999")
 	t.Setenv("POLL_INTERVAL", "1h")
-	if got := run([]string{"bluetti-exporter"}, ""); got != 1 {
-		t.Fatalf("run() = %d, want 1", got)
+	if got := run([]string{"bluetti-exporter"}, healthcheckURL); got != 2 {
+		t.Fatalf("run() = %d, want 2", got)
 	}
 }
 
@@ -98,7 +101,7 @@ func TestServeStopsOnContextCancellation(t *testing.T) {
 	time.AfterFunc(20*time.Millisecond, cancel)
 	defer cancel()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cfg := config.Config{ListenAddress: "127.0.0.1:0", PollInterval: time.Hour}
+	cfg := config.Config{Port: 0, PollInterval: time.Hour}
 	if got := serve(ctx, cfg, emptySource{}, logger); got != 0 {
 		t.Fatalf("serve() = %d, want 0", got)
 	}
@@ -108,7 +111,7 @@ func TestServeReportsListenError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cfg := config.Config{ListenAddress: "not-a-listen-address", PollInterval: time.Hour}
+	cfg := config.Config{Port: -1, PollInterval: time.Hour}
 	if got := serve(ctx, cfg, emptySource{}, logger); got != 1 {
 		t.Fatalf("serve() = %d, want 1", got)
 	}

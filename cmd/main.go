@@ -35,6 +35,14 @@ func run(args []string, endpoint string) int {
 	defer stop()
 
 	if isHealthcheck(args) {
+		if port := os.Getenv("PORT"); port != "" {
+			var err error
+			endpoint, err = healthcheck.EndpointForPort(port)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
 		if err := healthcheck.Check(&http.Client{Timeout: healthcheckLimit}, endpoint); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
@@ -55,7 +63,7 @@ func run(args []string, endpoint string) int {
 
 func serve(ctx context.Context, cfg config.Config, source metrics.Source, logger *slog.Logger) int {
 	collector := metrics.NewCollector(source, cfg.PollInterval, requestTimeout, logger)
-	srv := server.New(cfg.ListenAddress, collector, logger)
+	srv := server.New(fmt.Sprintf(":%d", cfg.Port), collector, logger)
 	go collector.Run(ctx)
 	go func() {
 		<-ctx.Done()
