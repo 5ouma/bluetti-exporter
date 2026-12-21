@@ -9,6 +9,12 @@ workflows:
         - 'codecov/codecov-action@v7.1.1'
         - 'golangci/golangci-lint-action@v10.0.0'
         - 'goreleaser/goreleaser-action@v7.3.0'
+    '.github/workflows/label-past-pr.yml':
+        - '5ouma/utils@v0.14.0'
+    '.github/workflows/labeler.yml':
+        - 'fuxingloh/multi-labeler@v5.0.0'
+    '.github/workflows/merge-gatekeeper.yml':
+        - 'upsidr/merge-gatekeeper@v2.1.0'
     '.github/workflows/pre-commit.yml':
         - '5ouma/utils@v0.14.0'
     '.github/workflows/release.yml':
@@ -83,6 +89,11 @@ dependencies:
         commit: 'sha1-8aa5831fb8d48d8f76594c7ddde61ae58019f550'
         owner_id: 5429470
         repo_id: 287743349
+    'fuxingloh/multi-labeler@v5.0.0':
+        ref: 'v5.0.0'
+        commit: 'sha1-bcd50af464202999e57f556b4aefcf05a34abf85'
+        owner_id: 4266087
+        repo_id: 329257641
     'golangci/golangci-lint-action@v10.0.0':
         ref: 'v10.0.0'
         commit: 'sha1-7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6'
@@ -108,3 +119,8 @@ dependencies:
         commit: 'sha1-73186501bab29a71f1a712b7b2268ee84ba29ed4'
         owner_id: 177122
         repo_id: 524603982
+    'upsidr/merge-gatekeeper@v2.1.0':
+        ref: 'v2.1.0'
+        commit: 'sha1-b4c7f4e9c642b0f8430923df38afdcb6f34a90f4'
+        owner_id: 46658952
+        repo_id: 391836204
