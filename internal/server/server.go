@@ -10,6 +10,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
+// Creates an HTTP server with metrics, health, and readiness handlers.
 func New(address string, collector *metrics.Collector, logger *slog.Logger) *http.Server {
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(collector)

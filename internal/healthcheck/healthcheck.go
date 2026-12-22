@@ -9,6 +9,7 @@ import (
 	"github.com/5ouma/bluetti-exporter/internal/config"
 )
 
+// Validates port and returns the local health endpoint URL.
 func EndpointForPort(port string) (string, error) {
 	portNumber, err := strconv.Atoi(port)
 	if err != nil {
@@ -20,6 +21,7 @@ func EndpointForPort(port string) (string, error) {
 	return fmt.Sprintf("http://127.0.0.1:%d/healthz", portNumber), nil
 }
 
+// Performs an HTTP health request and reports endpoint or response failures.
 func Check(client *http.Client, endpoint string) error {
 	response, err := client.Get(endpoint)
 	if err != nil {

@@ -19,10 +19,13 @@ const (
 	reportedPath   = "/open/bluiotdata/device/telemetry/v1/telemetryDeviceReportedData"
 )
 
+// Provides HTTP request execution.
 type HTTPDoer interface {
+	// Sends an HTTP request and returns its response.
 	Do(*http.Request) (*http.Response, error)
 }
 
+// Communicates with the BLUETTI Cloud telemetry API.
 type Client struct {
 	httpClient HTTPDoer
 	baseURL    string
@@ -31,6 +34,7 @@ type Client struct {
 	timeout    time.Duration
 }
 
+// Identifies a BLUETTI device and provides its serial number.
 type Device struct {
 	SN string `json:"deviceSn"`
 }
@@ -40,6 +44,7 @@ type deviceListResponse struct {
 	Total   int      `json:"total"`
 }
 
+// Contains a device telemetry report keyed by BLUETTI field name.
 type ReportedData map[string]json.RawMessage
 
 type reportedResponse struct {
@@ -54,10 +59,12 @@ type envelope[T any] struct {
 	Data    T      `json:"data"`
 }
 
+// Creates a BLUETTI API client with the supplied credentials and timeout.
 func NewClient(httpClient HTTPDoer, baseURL, appKey, appSecret string, timeout time.Duration) *Client {
 	return &Client{httpClient: httpClient, baseURL: strings.TrimRight(baseURL, "/"), appKey: appKey, appSecret: appSecret, timeout: timeout}
 }
 
+// Retrieves all devices visible to the configured application credentials.
 func (c *Client) ListDevices(ctx context.Context) ([]Device, error) {
 	const pageSize = 100
 	return paginate(pageSize, func(page int) ([]Device, int, error) {
@@ -69,6 +76,7 @@ func (c *Client) ListDevices(ctx context.Context) ([]Device, error) {
 	})
 }
 
+// Retrieves paginated telemetry reports for a device in the requested time range.
 func (c *Client) ReportedData(ctx context.Context, deviceSN string, begin, end time.Time) ([]ReportedData, error) {
 	const pageSize = 100
 	return paginate(pageSize, func(page int) ([]ReportedData, int, error) {
