@@ -9,11 +9,15 @@ import (
 	"github.com/5ouma/bluetti-exporter/internal/bluetti"
 )
 
+// Provides the BLUETTI device discovery and telemetry operations used by Collector.
 type Source interface {
+	// Returns devices currently available to the exporter.
 	ListDevices(context.Context) ([]bluetti.Device, error)
+	// Returns telemetry reports for a device and time range.
 	ReportedData(context.Context, string, time.Time, time.Time) ([]bluetti.ReportedData, error)
 }
 
+// Periodically refreshes BLUETTI telemetry and implements prometheus.Collector.
 type Collector struct {
 	source            Source
 	pollInterval      time.Duration
@@ -32,10 +36,12 @@ type deviceState struct {
 	values map[string]float64
 }
 
+// Creates a Collector that refreshes source at the configured interval.
 func NewCollector(source Source, pollInterval, timeout time.Duration, logger *slog.Logger) *Collector {
 	return &Collector{source: source, pollInterval: pollInterval, timeout: timeout, logger: logger, devices: make(map[string]deviceState)}
 }
 
+// Performs an initial refresh and then periodically refreshes telemetry until ctx is canceled.
 func (c *Collector) Run(ctx context.Context) {
 	c.refresh(ctx)
 	poll := time.NewTicker(c.pollInterval)
@@ -108,6 +114,7 @@ func (c *Collector) refresh(ctx context.Context) {
 	c.mu.Unlock()
 }
 
+// Returns the time of the latest refresh that completed without API errors.
 func (c *Collector) LastSuccess() time.Time {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

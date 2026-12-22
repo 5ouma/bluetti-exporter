@@ -71,6 +71,7 @@ var diagnosticSpecs = []metricSpec{
 	{name: scrapeSuccessMetric, help: "Whether the latest refresh completed without API errors."},
 }
 
+// Writes the latest telemetry and diagnostic metrics to ch.
 func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -103,6 +104,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
+// Sends the descriptors for all exported telemetry and diagnostic metrics to ch.
 func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	for _, spec := range specs {
 		ch <- prometheus.NewDesc(spec.name, spec.help, []string{"device_serial"}, nil)

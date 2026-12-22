@@ -8,6 +8,7 @@ import (
 	"github.com/caarlos0/env/v11"
 )
 
+// Stores the exporter configuration loaded from the environment.
 type Config struct {
 	AppKey       string        `env:"BLUETTI_APP_KEY"`
 	AppSecret    string        `env:"BLUETTI_APP_SECRET"`
@@ -15,6 +16,7 @@ type Config struct {
 	PollInterval time.Duration `env:"POLL_INTERVAL" envDefault:"1m"`
 }
 
+// Loads exporter settings from environment variables and validates them.
 func Load() (Config, error) {
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
@@ -32,6 +34,7 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
+// Validates whether port is a valid TCP port number.
 func ValidatePort(port int) error {
 	if port < 1 || port > 65535 {
 		return errors.New("port must be between 1 and 65535")
