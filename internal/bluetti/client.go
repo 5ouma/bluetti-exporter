@@ -146,7 +146,7 @@ func (c *Client) post(ctx context.Context, path string, body any, result any) er
 	if err := json.Unmarshal(raw, &responseEnvelope); err != nil {
 		return fmt.Errorf("decode Bluetti response: %w", err)
 	}
-	if responseEnvelope.MsgCode != 0 && responseEnvelope.Code != 200 {
+	if responseEnvelope.MsgCode != 0 || responseEnvelope.Code != 200 {
 		return fmt.Errorf("bluetti API error code=%d msgCode=%d: %s", responseEnvelope.Code, responseEnvelope.MsgCode, responseEnvelope.Message)
 	}
 	if err := json.Unmarshal(responseEnvelope.Data, result); err != nil {

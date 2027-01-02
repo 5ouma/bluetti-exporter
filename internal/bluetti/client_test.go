@@ -54,6 +54,8 @@ func TestAPIEnvelopeAndDecodeErrors(t *testing.T) {
 	}{
 		{name: "http error", statusCode: http.StatusForbidden, body: "forbidden", want: "403"},
 		{name: "api error", statusCode: http.StatusOK, body: `{"code":500,"msgCode":12,"message":"bad"}`, want: "API error"},
+		{name: "api error code only", statusCode: http.StatusOK, body: `{"code":500,"msgCode":0,"message":"bad"}`, want: "API error"},
+		{name: "api error msgCode only", statusCode: http.StatusOK, body: `{"code":200,"msgCode":12,"message":"bad"}`, want: "API error"},
 		{name: "invalid json", statusCode: http.StatusOK, body: "{", want: "decode Bluetti response"},
 		{name: "invalid data", statusCode: http.StatusOK, body: `{"code":200,"msgCode":0,"data":"bad"}`, want: "decode Bluetti data"},
 	}
