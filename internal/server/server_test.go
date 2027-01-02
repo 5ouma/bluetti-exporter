@@ -25,7 +25,7 @@ func (readySource) ReportedData(context.Context, string, time.Time, time.Time) (
 }
 
 func TestHandlers(t *testing.T) {
-	collector := metrics.NewCollector(nil, time.Hour, time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	collector := metrics.NewCollector(nil, time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv := New(":9198", collector, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Handler)
 	defer ts.Close()
@@ -67,7 +67,7 @@ func TestHandlers(t *testing.T) {
 		})
 	}
 
-	readyCollector := metrics.NewCollector(readySource{}, time.Hour, time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	readyCollector := metrics.NewCollector(readySource{}, time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ctx, cancel := context.WithCancel(context.Background())
 	go readyCollector.Run(ctx)
 	defer cancel()

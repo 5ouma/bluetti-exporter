@@ -17,6 +17,8 @@ import (
 const (
 	deviceListPath = "/open/bluiotdata/device/telemetry/v1/userTelemetryDeviceList"
 	reportedPath   = "/open/bluiotdata/device/telemetry/v1/telemetryDeviceReportedData"
+	initialBackoff = time.Minute
+	maximumBackoff = time.Hour
 )
 
 // Provides HTTP request execution.
@@ -27,11 +29,14 @@ type HTTPDoer interface {
 
 // Communicates with the BLUETTI Cloud telemetry API.
 type Client struct {
-	httpClient HTTPDoer
-	baseURL    string
-	appKey     string
-	appSecret  string
-	timeout    time.Duration
+	httpClient    HTTPDoer
+	baseURL       string
+	appKey        string
+	appSecret     string
+	timeout       time.Duration
+	requestGate   chan struct{}
+	backoffDelay  time.Duration
+	nextRequestAt time.Time
 }
 
 // Identifies a BLUETTI device and provides its serial number.
@@ -61,7 +66,7 @@ type envelope[T any] struct {
 
 // Creates a BLUETTI API client with the supplied credentials and timeout.
 func NewClient(httpClient HTTPDoer, baseURL, appKey, appSecret string, timeout time.Duration) *Client {
-	return &Client{httpClient: httpClient, baseURL: strings.TrimRight(baseURL, "/"), appKey: appKey, appSecret: appSecret, timeout: timeout}
+	return &Client{httpClient: httpClient, baseURL: strings.TrimRight(baseURL, "/"), appKey: appKey, appSecret: appSecret, timeout: timeout, requestGate: make(chan struct{}, 1)}
 }
 
 // Retrieves all devices visible to the configured application credentials.
@@ -106,17 +111,34 @@ func paginate[T any](pageSize int, fetch func(page int) ([]T, int, error)) ([]T,
 	}
 }
 
-func (c *Client) post(ctx context.Context, path string, body any, result any) error {
+func (c *Client) post(ctx context.Context, path string, body any, result any) (err error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("marshal Bluetti request: %w", err)
 	}
-	requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, c.baseURL+path, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(payload))
 	if err != nil {
 		return fmt.Errorf("create Bluetti request: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("wait for Bluetti API request: %w", err)
+	}
+	select {
+	case c.requestGate <- struct{}{}:
+		defer func() { <-c.requestGate }()
+	case <-ctx.Done():
+		return fmt.Errorf("wait for Bluetti API request: %w", ctx.Err())
+	}
+	if wait := time.Until(c.nextRequestAt); wait > 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			return fmt.Errorf("wait for Bluetti API backoff: %w", ctx.Err())
+		}
+	}
+
 	timestamp := time.Now().Unix()
 	nonce := fmt.Sprintf("%016x", rand.Uint64())
 	signature := sha256.Sum256([]byte(fmt.Sprintf("appKey=%s&appSecret=%s&nonceStr=%s&timeStamp=%d", c.appKey, c.appSecret, nonce, timestamp)))
@@ -126,6 +148,18 @@ func (c *Client) post(ctx context.Context, path string, body any, result any) er
 	req.Header.Set("Date", fmt.Sprintf("%d", timestamp))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept-Language", "en_US")
+	requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	req = req.WithContext(requestCtx)
+	defer func() {
+		if err == nil {
+			c.backoffDelay = 0
+			c.nextRequestAt = time.Time{}
+			return
+		}
+		c.backoffDelay = min(max(c.backoffDelay*2, initialBackoff), maximumBackoff)
+		c.nextRequestAt = time.Now().Add(c.backoffDelay)
+	}()
 
 	response, err := c.httpClient.Do(req)
 	if err != nil {
