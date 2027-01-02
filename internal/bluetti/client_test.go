@@ -126,6 +126,78 @@ func TestAPIEnvelopeAndDecodeErrors(t *testing.T) {
 			}
 		})
 	}
+
+	responseBody := `{"code":500,"msgCode":12,"message":"bad"}`
+	requests := 0
+	backoffClient := NewClient(httpDoerFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(responseBody)),
+		}, nil
+	}), "https://example.com", "key", "secret", time.Second)
+	for i, want := range []time.Duration{
+		time.Minute,
+		2 * time.Minute,
+		4 * time.Minute,
+		8 * time.Minute,
+		16 * time.Minute,
+		32 * time.Minute,
+		time.Hour,
+		time.Hour,
+	} {
+		backoffClient.nextRequestAt = time.Time{}
+		if err := backoffClient.post(context.Background(), "/test", map[string]int{"page": 1}, &map[string]any{}); err == nil {
+			t.Fatalf("failure %d succeeded, want API error", i+1)
+		}
+		if backoffClient.backoffDelay != want {
+			t.Fatalf("backoff delay after failure %d = %s, want %s", i+1, backoffClient.backoffDelay, want)
+		}
+	}
+
+	responseBody = `{"code":200,"msgCode":0,"data":{}}`
+	backoffClient.nextRequestAt = time.Now().Add(time.Millisecond)
+	if err := backoffClient.post(context.Background(), "/test", map[string]int{"page": 1}, &map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if backoffClient.backoffDelay != 0 || !backoffClient.nextRequestAt.IsZero() {
+		t.Fatalf("backoff not reset after success: delay=%s next=%s", backoffClient.backoffDelay, backoffClient.nextRequestAt)
+	}
+
+	responseBody = `{"code":500,"msgCode":12,"message":"bad"}`
+	if err := backoffClient.post(context.Background(), "/test", map[string]int{"page": 1}, &map[string]any{}); err == nil {
+		t.Fatal("request after successful reset succeeded, want API error")
+	}
+	if backoffClient.backoffDelay != time.Minute {
+		t.Fatalf("backoff after reset = %s, want %s", backoffClient.backoffDelay, time.Minute)
+	}
+
+	requestCount := requests
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err := backoffClient.ReportedData(ctx, testDeviceSerial, time.Unix(0, 0), time.Unix(1, 0))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ReportedData() error = %v, want context deadline exceeded", err)
+	}
+	if requests != requestCount {
+		t.Fatalf("request count = %d, want unchanged at %d during shared cooldown", requests, requestCount)
+	}
+
+	backoffClient.requestGate <- struct{}{}
+	blockedCtx, blockedCancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer blockedCancel()
+	_, err = backoffClient.ListDevices(blockedCtx)
+	<-backoffClient.requestGate
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ListDevices() error = %v, want context deadline exceeded", err)
+	}
+
+	canceledCtx, canceledCancel := context.WithCancel(context.Background())
+	canceledCancel()
+	_, err = backoffClient.ListDevices(canceledCtx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ListDevices() error = %v, want context canceled", err)
+	}
 }
 
 func TestListDevicesPaginates(t *testing.T) {

@@ -62,7 +62,7 @@ func run(args []string, endpoint string) int {
 }
 
 func serve(ctx context.Context, cfg config.Config, source metrics.Source, logger *slog.Logger) int {
-	collector := metrics.NewCollector(source, cfg.PollInterval, requestTimeout, logger)
+	collector := metrics.NewCollector(source, cfg.PollInterval, logger)
 	srv := server.New(fmt.Sprintf(":%d", cfg.Port), collector, logger)
 	go collector.Run(ctx)
 	go func() {

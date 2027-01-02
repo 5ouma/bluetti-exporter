@@ -21,8 +21,8 @@ type Source interface {
 type Collector struct {
 	source            Source
 	pollInterval      time.Duration
-	timeout           time.Duration
 	logger            *slog.Logger
+	now               func() time.Time
 	mu                sync.RWMutex
 	devices           map[string]deviceState
 	lastSuccess       time.Time
@@ -37,8 +37,8 @@ type deviceState struct {
 }
 
 // Creates a Collector that refreshes source at the configured interval.
-func NewCollector(source Source, pollInterval, timeout time.Duration, logger *slog.Logger) *Collector {
-	return &Collector{source: source, pollInterval: pollInterval, timeout: timeout, logger: logger, devices: make(map[string]deviceState)}
+func NewCollector(source Source, pollInterval time.Duration, logger *slog.Logger) *Collector {
+	return &Collector{source: source, pollInterval: pollInterval, logger: logger, now: time.Now, devices: make(map[string]deviceState)}
 }
 
 // Performs an initial refresh and then periodically refreshes telemetry until ctx is canceled.
@@ -57,9 +57,7 @@ func (c *Collector) Run(ctx context.Context) {
 }
 
 func (c *Collector) discover(ctx context.Context) error {
-	requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	devices, err := c.source.ListDevices(requestCtx)
+	devices, err := c.source.ListDevices(ctx)
 	if err != nil {
 		return err
 	}
@@ -93,9 +91,14 @@ func (c *Collector) refresh(ctx context.Context) {
 	}
 	c.mu.RUnlock()
 	for _, serial := range serials {
-		requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
-		data, err := c.source.ReportedData(requestCtx, serial, time.Now().Add(-5*time.Minute), time.Now())
-		cancel()
+		end := c.now()
+		begin := end.Add(-5 * time.Minute)
+		data, err := c.source.ReportedData(ctx, serial, begin, end)
+		if err == nil && c.now().Sub(end) >= 5*time.Minute {
+			end = c.now()
+			begin = end.Add(-5 * time.Minute)
+			data, err = c.source.ReportedData(ctx, serial, begin, end)
+		}
 		if err != nil {
 			hadError = true
 			c.logger.Error("collect Bluetti device", "serial_number", serial, "error", err)

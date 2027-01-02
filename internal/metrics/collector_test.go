@@ -15,7 +15,9 @@ import (
 	"github.com/prometheus/common/expfmt"
 )
 
-type fakeSource struct{}
+type fakeSource struct {
+	reportedDataFunc func(context.Context, string, time.Time, time.Time) ([]bluetti.ReportedData, error)
+}
 
 const (
 	testDeviceSerial = "TEST-SERIAL-001"
@@ -25,7 +27,10 @@ func (fakeSource) ListDevices(context.Context) ([]bluetti.Device, error) {
 	return []bluetti.Device{{SN: testDeviceSerial}}, nil
 }
 
-func (fakeSource) ReportedData(context.Context, string, time.Time, time.Time) ([]bluetti.ReportedData, error) {
+func (s fakeSource) ReportedData(ctx context.Context, serial string, begin, end time.Time) ([]bluetti.ReportedData, error) {
+	if s.reportedDataFunc != nil {
+		return s.reportedDataFunc(ctx, serial, begin, end)
+	}
 	report := make(bluetti.ReportedData, len(specs)+1)
 	for _, spec := range specs {
 		report[spec.field] = json.RawMessage("1")
@@ -54,7 +59,7 @@ func (s failingSource) ReportedData(context.Context, string, time.Time, time.Tim
 }
 
 func TestCollectorExportsKnownMetricsOnly(t *testing.T) {
-	collector := NewCollector(fakeSource{}, time.Hour, time.Second, slog.Default())
+	collector := NewCollector(fakeSource{}, time.Hour, slog.Default())
 	collector.refresh(context.Background())
 	if got, want := testutil.CollectAndCount(collector), len(specs)+len(diagnosticSpecs); got != want {
 		t.Fatalf("metric count = %d, want %d", got, want)
@@ -111,7 +116,7 @@ func TestCollectorExportsKnownMetricsOnly(t *testing.T) {
 					"unmappedTelemetry": json.RawMessage("12.5"),
 				}},
 			}
-			collector := NewCollector(source, time.Hour, time.Second, slog.Default())
+			collector := NewCollector(source, time.Hour, slog.Default())
 			collector.refresh(context.Background())
 			formatted, err := testutil.CollectAndFormat(collector, expfmt.TypeTextPlain, tt.metric)
 			if err != nil {
@@ -129,7 +134,7 @@ func TestCollectorExportsKnownMetricsOnly(t *testing.T) {
 }
 
 func TestCollectorUsesLatestValidSample(t *testing.T) {
-	collector := NewCollector(fakeSource{}, time.Hour, time.Second, slog.Default())
+	collector := NewCollector(fakeSource{}, time.Hour, slog.Default())
 	collector.refresh(context.Background())
 	reports := []bluetti.ReportedData{
 		{"timestamp": json.RawMessage(`"1"`), "batterySoc": json.RawMessage("87")},
@@ -144,7 +149,7 @@ func TestCollectorUsesLatestValidSample(t *testing.T) {
 }
 
 func TestCollectorExportsDiagnosticsWithoutDevices(t *testing.T) {
-	collector := NewCollector(failingSource{}, time.Hour, time.Second, slog.Default())
+	collector := NewCollector(failingSource{}, time.Hour, slog.Default())
 	collector.refresh(context.Background())
 	if collector.LastSuccess().IsZero() {
 		t.Fatal("collector should be ready after a successful refresh with no devices")
@@ -160,7 +165,7 @@ func TestCollectorExportsDiagnosticsWithoutDevices(t *testing.T) {
 	}
 }
 
-func TestCollectorDoesNotReportSuccessAfterAPIError(t *testing.T) {
+func TestCollectorErrorsAndStaleTelemetry(t *testing.T) {
 	tests := []struct {
 		name   string
 		source failingSource
@@ -176,11 +181,67 @@ func TestCollectorDoesNotReportSuccessAfterAPIError(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			collector := NewCollector(tt.source, time.Hour, time.Second, slog.Default())
+			collector := NewCollector(tt.source, time.Hour, slog.Default())
 			collector.refresh(context.Background())
 			testutil.CollectAndCount(collector)
 			if !collector.LastSuccess().IsZero() || collector.lastScrapeSuccess {
 				t.Fatal("collector should not report success after an API error")
+			}
+		})
+	}
+
+	for _, tt := range []struct {
+		name        string
+		elapsed     time.Duration
+		refreshErr  error
+		wantCalls   int
+		wantValue   float64
+		wantSuccess bool
+	}{
+		{name: "window still overlaps", elapsed: 4 * time.Minute, wantCalls: 1, wantValue: 88, wantSuccess: true},
+		{name: "window elapsed", elapsed: 5 * time.Minute, wantCalls: 2, wantValue: 90, wantSuccess: true},
+		{name: "refresh failed", elapsed: 8 * time.Minute, refreshErr: errors.New("refresh failed"), wantCalls: 2, wantValue: 42},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			now := time.Unix(1_000, 0)
+			var ranges [][2]time.Time
+			source := fakeSource{reportedDataFunc: func(_ context.Context, _ string, begin, end time.Time) ([]bluetti.ReportedData, error) {
+				ranges = append(ranges, [2]time.Time{begin, end})
+				if len(ranges) == 1 {
+					now = now.Add(tt.elapsed)
+					return []bluetti.ReportedData{{"batterySoc": json.RawMessage("88")}}, nil
+				}
+				if tt.refreshErr != nil {
+					return nil, tt.refreshErr
+				}
+				return []bluetti.ReportedData{{"batterySoc": json.RawMessage("90")}}, nil
+			}}
+			collector := NewCollector(source, time.Hour, slog.Default())
+			collector.now = func() time.Time { return now }
+			metric, _ := canonicalKey("batterySoc")
+			collector.devices[testDeviceSerial] = deviceState{
+				device: bluetti.Device{SN: testDeviceSerial},
+				values: map[string]float64{metric: 42},
+			}
+
+			collector.refresh(context.Background())
+
+			if len(ranges) != tt.wantCalls {
+				t.Fatalf("ReportedData calls = %d, want %d", len(ranges), tt.wantCalls)
+			}
+			if got := collector.devices[testDeviceSerial].values[metric]; got != tt.wantValue {
+				t.Errorf("battery value = %v, want %v", got, tt.wantValue)
+			}
+			if collector.lastScrapeSuccess != tt.wantSuccess {
+				t.Errorf("lastScrapeSuccess = %t, want %t", collector.lastScrapeSuccess, tt.wantSuccess)
+			}
+			if tt.wantCalls == 2 {
+				if got, want := ranges[1][1], now; !got.Equal(want) {
+					t.Errorf("refreshed range end = %v, want %v", got, want)
+				}
+				if got, want := ranges[1][0], now.Add(-5*time.Minute); !got.Equal(want) {
+					t.Errorf("refreshed range begin = %v, want %v", got, want)
+				}
 			}
 		})
 	}
@@ -189,7 +250,7 @@ func TestCollectorDoesNotReportSuccessAfterAPIError(t *testing.T) {
 func TestCollectorRunStopsOnContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(5*time.Millisecond, cancel)
-	NewCollector(fakeSource{}, time.Millisecond, time.Second, slog.Default()).Run(ctx)
+	NewCollector(fakeSource{}, time.Millisecond, slog.Default()).Run(ctx)
 }
 
 func TestCanonicalKeyAndParseValue(t *testing.T) {
